@@ -1,0 +1,22 @@
+# .NET
+bin/
+obj/
+*.user
+
+# SQLite database (local data / trade log)
+*.db
+*.db-shm
+*.db-wal
+
+# Node / Vite
+node_modules/
+web/dist/
+
+# Secrets
+**/appsettings.*.local.json
+.env
+.env.local
+
+# IDE
+.vs/
+.idea/

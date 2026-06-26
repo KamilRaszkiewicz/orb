@@ -1,0 +1,66 @@
+# Full stack: TimescaleDB + backend (ASP.NET Core) + frontend (Vite/nginx).
+#
+#   docker compose up -d --build
+#
+# Ports on the host:
+#   - frontend  http://localhost:5173   (open this)
+#   - backend   http://localhost:5119   (REST + SignalR; the browser calls it directly)
+#   - postgres  localhost:5432
+#
+# Set your Finnhub key before starting (compose auto-reads a .env file here):
+#   echo "FINNHUB_API_KEY=your_key" > .env
+#
+# On first start the schema in ./schema is applied automatically to an empty DB.
+services:
+  timescaledb:
+    image: timescale/timescaledb:latest-pg17
+    container_name: orb-timescaledb
+    environment:
+      POSTGRES_DB: orb
+      POSTGRES_USER: orb
+      POSTGRES_PASSWORD: orb
+    ports:
+      - "5432:5432"
+    volumes:
+      - orb_pgdata:/var/lib/postgresql/data
+      # Auto-runs *.sql here on first init of an empty data volume.
+      - ./schema:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orb -d orb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./server/server
+    container_name: orb-backend
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      # Reach Postgres over the compose network by service name.
+      ConnectionStrings__Postgres: "Host=timescaledb;Port=5432;Database=orb;Username=orb;Password=orb"
+      # Provided via .env (or your shell). Empty => feed logs 401s and retries.
+      FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
+    ports:
+      - "5119:8080"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./web
+      args:
+        # Baked into the bundle at build time; must be the *host*-reachable backend
+        # URL because the browser (not the container) makes the calls.
+        VITE_API_BASE: http://localhost:5119
+    container_name: orb-frontend
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+    restart: unless-stopped
+
+volumes:
+  orb_pgdata:
